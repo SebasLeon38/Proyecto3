@@ -1,0 +1,215 @@
+db.createCollection('resenas');
+
+db.resenas.createIndex(
+  { "id_viaje": 1, "id_reserva": 1, "pasajero.documento_identidad": 1 },
+  { unique: true, name: "idx_unique_resena_viaje_pasajero" }
+);
+db.resenas.createIndex(
+  { "conductor.documento_identidad": 1, "estado": 1, "fecha_creacion": -1 },
+  { name: "idx_resenas_conductor_estado_fecha" }
+);
+
+db.resenas.createIndex(
+  { "conductor.universidad": 1, "estado": 1 },
+  { name: "idx_resenas_universidad" }
+);
+
+db.createCollection('calificaciones_pasajeros');
+db.calificaciones_pasajeros.createIndex(
+  { "id_viaje": 1, "id_reserva": 1, "id_conductor": 1, "id_pasajero": 1 },
+  { unique: true, name: "idx_unique_calif_viaje_conductor_pasajero" }
+);
+db.calificaciones_pasajeros.createIndex(
+  { "id_pasajero": 1, "fecha_creacion": -1 },
+  { name: "idx_calif_pasajero_fecha" }
+);
+
+///////////////////////////////////////////////////////////
+db.runCommand({
+  collMod: "resenas",
+  validationLevel: "strict",
+  validationAction: "error",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      title: "Esquema de validación para reseñas de pasajero a conductor",
+      required: [
+        "id_viaje",
+        "id_reserva",
+        "pasajero",
+        "conductor",
+        "calificacion",
+        "comentario",
+        "estado",
+        "utilidad",
+        "fecha_creacion"
+      ],
+      properties: {
+        id_viaje: {
+          bsonType: ["int", "long", "double"],
+          description: "Identificador numérico del viaje en Oracle (obligatorio)"
+        },
+        id_reserva: {
+          bsonType: ["int", "long", "double"],
+          description: "Identificador numérico de la reserva en Oracle (obligatorio)"
+        },
+        pasajero: {
+          bsonType: "object",
+          required: ["documento_identidad", "nombre"],
+          properties: {
+            documento_identidad: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Documento de identidad del pasajero (FK Oracle)"
+            },
+            nombre: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Nombre desnormalizado del pasajero"
+            }
+          }
+        },
+        conductor: {
+          bsonType: "object",
+          required: [
+            "documento_identidad",
+            "nombre",
+            "universidad",
+            "zona_tarifaria_origen"
+          ],
+          properties: {
+            documento_identidad: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Documento de identidad del conductor (FK Oracle)"
+            },
+            nombre: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Nombre desnormalizado del conductor"
+            },
+            universidad: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Universidad del conductor para filtro RFC3"
+            },
+            zona_tarifaria_origen: {
+              bsonType: "string",
+              minLength: 1,
+              description: "Zona tarifaria de origen para filtro RFC1"
+            }
+          }
+        },
+        calificacion: {
+          bsonType: "int",
+          minimum: 1,
+          maximum: 5,
+          description: "Calificación entera entre 1 y 5 estrellas (RF1)"
+        },
+        comentario: {
+          bsonType: "string",
+          minLength: 3,
+          maxLength: 1000,
+          description: "Comentario obligatorio de texto libre sobre el viaje (RF1)"
+        },
+        estado: {
+          bsonType: "string",
+          enum: ["publicada", "eliminada", "destacada"],
+          description: "Estado de visibilidad de la reseña (RF3, RF5, RF8, RF9)"
+        },
+        utilidad: {
+          bsonType: "int",
+          minimum: 0,
+          description: "Contador de votos útiles (RF4)"
+        },
+        fecha_creacion: {
+          bsonType: "date",
+          description: "Fecha y hora de creación de la reseña"
+        },
+        fecha_edicion: {
+          bsonType: ["date", "null"],
+          description: "Marca de tiempo de última edición (RF2)"
+        },
+        fecha_eliminacion: {
+          bsonType: ["date", "null"],
+          description: "Marca de tiempo de eliminación (RF3, RF8)"
+        },
+        respuesta: {
+          bsonType: ["object", "null"],
+          required: ["texto", "fecha_respuesta"],
+          properties: {
+            texto: {
+              bsonType: "string",
+              minLength: 1,
+              maxLength: 1000,
+              description: "Respuesta pública oficial del conductor (RF7)"
+            },
+            fecha_respuesta: {
+              bsonType: "date",
+              description: "Fecha en que el conductor publicó su respuesta"
+            },
+            fecha_edicion: {
+              bsonType: ["date", "null"],
+              description: "Fecha de edición de la respuesta (RF7)"
+            }
+          }
+        }
+      }
+    }
+  }
+});
+--------
+db.runCommand({
+  collMod: "calificaciones_pasajeros",
+  validationLevel: "strict",
+  validationAction: "error",
+  validator: {
+    $jsonSchema: {
+      bsonType: "object",
+      title: "Esquema de validación para calificaciones de conductor a pasajero",
+      required: [
+        "id_viaje",
+        "id_reserva",
+        "id_conductor",
+        "id_pasajero",
+        "calificacion",
+        "fecha_creacion"
+      ],
+      properties: {
+        id_viaje: {
+          bsonType: ["int", "long", "double"],
+          description: "Identificador numérico del viaje en Oracle (obligatorio)"
+        },
+        id_reserva: {
+          bsonType: ["int", "long", "double"],
+          description: "Identificador numérico de la reserva en Oracle (obligatorio)"
+        },
+        id_conductor: {
+          bsonType: "string",
+          minLength: 1,
+          description: "Documento de identidad del conductor que califica"
+        },
+        id_pasajero: {
+          bsonType: "string",
+          minLength: 1,
+          description: "Documento de identidad del pasajero calificado"
+        },
+        calificacion: {
+          bsonType: "int",
+          minimum: 1,
+          maximum: 5,
+          description: "Puntuación entera entre 1 y 5 estrellas (RF6)"
+        },
+        comentario: {
+          bsonType: ["string", "null"],
+          maxLength: 500,
+          description: "Comentario breve opcional sobre el pasajero (RF6)"
+        },
+        fecha_creacion: {
+          bsonType: "date",
+          description: "Fecha y hora de registro de la calificación"
+        }
+      }
+    }
+  }
+});
